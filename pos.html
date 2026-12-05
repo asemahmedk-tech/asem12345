@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الكاشير | الشركة العربية للتوريدات الزراعية</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#f3f6e8;color:#1f2a17}
+header{background:#2f6b1a;color:#fff;padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header b{flex:1}button,input,select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #b9c7a6}
+button{background:#2f6b1a;color:#fff;border:0;cursor:pointer}button.l{background:#fff;color:#2f6b1a;border:1px solid #2f6b1a}
+button.r{background:#b3261e}.tab.on{background:#fff;color:#2f6b1a}
+main{padding:12px;max-width:1100px;margin:auto}.box{background:#fff;border-radius:12px;padding:12px}
+.cols{display:grid;grid-template-columns:1fr 340px;gap:12px}@media(max-width:800px){.cols{grid-template-columns:1fr}}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px;max-height:60vh;overflow:auto}
+.it{background:#f7faef;border:1px solid #d8e3c5;color:inherit;text-align:right;padding:10px;display:flex;flex-direction:column;gap:4px}
+.it small{color:#5b6b4a}.low{color:#b3261e!important;font-weight:700}
+.row{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid #e5ecd6}
+.row input{width:70px}.tot{font-size:1.3em;font-weight:700;margin:10px 0}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #e5ecd6;text-align:right}td input{width:90px}
+#rc{display:none;font-size:13px;max-width:300px}@media print{body>*:not(#rc){display:none!important}#rc{display:block!important}}
+#msg{padding:30px;text-align:center}
+</style></head><body>
+<header><b>🛒 الكاشير</b><span id="today"></span><button class="tab" id="t1">كاشير</button><button class="tab l" id="t2">المخزن</button><button class="l" id="out" hidden>خروج</button></header>
+<main id="app"><div id="msg">جاري التحميل…</div></main>
+<div id="rc"></div>
+<script type="module">
+import {ready,auth,db,A,F} from './fb.js';
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=v=>parseFloat(String(v??'').replace(/[^\d.]/g,''))||0,app=$('#app');
+let P=[],cart={},tab=1,user=null,unsubs=[],OFF=[];
+const off=x=>{const n=Date.now();return OFF.reduce((b,o)=>o.active===false||(o.until&&o.until<n)?b:(o.all||(o.titles||[]).includes(x.title))?Math.max(b,o.percent||0):b,0)};
+const ep=x=>{const n=num(x.price),o=off(x);return o?Math.round(n*(100-o))/100:n};
+const msg=t=>app.innerHTML='<div id="msg">'+t+'</div>';
+if(!ready){msg('لسه ماحطيتش بيانات Firebase في ملف firebase-config.js')}
+else A.onAuthStateChanged(auth,async u=>{
+  unsubs.forEach(f=>f());unsubs=[];user=u;$('#out').hidden=!u;
+  if(!u)return login();
+  const ad=await F.getDoc(F.doc(db,'admins',u.uid));
+  if(!ad.exists())return msg('الحساب ده مش مصرّح له يدخل الكاشير');
+  start();
+});
+$('#out').onclick=()=>A.signOut(auth);
+$('#t1').onclick=()=>{tab=1;show()};$('#t2').onclick=()=>{tab=2;show()};
+function login(){
+  app.innerHTML='<div class="box" style="max-width:340px;margin:30px auto;display:grid;gap:8px"><h3>تسجيل الدخول</h3><input id="em" type="text" placeholder="اسم المستخدم" autocomplete="username" autocapitalize="none"><input id="pw" type="password" placeholder="كلمة السر"><button id="go">دخول</button><small id="er" style="color:#b3261e"></small></div>';
+  const go=()=>{const u=$('#em').value.trim().toLowerCase();
+    if(!u.includes('@')&&!/^[a-z0-9._-]{3,30}$/.test(u))return $('#er').textContent='اسم المستخدم حروف إنجليزي وأرقام بس';
+    A.signInWithEmailAndPassword(auth,u.includes('@')?u:u+'@agri.local',$('#pw').value).catch(()=>$('#er').textContent='اسم المستخدم أو كلمة السر غلط')};
+  $('#go').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()};
+}
+function start(){
+  unsubs.push(F.onSnapshot(F.collection(db,'products'),s=>{P=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));
+    if(tab===1&&$('#list'))list();else if(tab===2&&!document.activeElement.closest?.('#inv'))show()}));
+  unsubs.push(F.onSnapshot(F.collection(db,'offers'),s=>{OFF=s.docs.map(d=>d.data());if(tab===1&&$('#list')){list();draw()}}));
+  const d0=new Date();d0.setHours(0,0,0,0);
+  unsubs.push(F.onSnapshot(F.query(F.collection(db,'sales'),F.where('at','>=',d0)),s=>{
+    $('#today').textContent='مبيعات اليوم: '+s.docs.reduce((a,d)=>a+(d.data().total||0),0).toFixed(2)+' ج'}));
+  show();
+}
+function show(){$('#t1').className='tab'+(tab===1?' on':' l');$('#t2').className='tab'+(tab===2?' on':' l');tab===1?pos():inv()}
+function pos(){
+  app.innerHTML='<div class="cols"><div class="box"><input id="q" placeholder="ابحث بالاسم أو اسكن الباركود ثم Enter" style="width:100%"><div class="list" id="list"></div></div><div class="box"><h3>السلة</h3><div id="cart"></div><div class="row"><span>خصم (ج)</span><input id="disc" type="number" min="0" value="0"></div><div class="row"><span>الدفع</span><select id="pm"><option value="cash">كاش</option><option value="credit">آجل</option></select></div><input id="cu" placeholder="اسم العميل (إجباري للآجل)" style="width:100%;margin-top:6px"><div class="tot" id="tot"></div><button id="sell" style="width:100%">إتمام البيع وطباعة الفاتورة</button></div></div>';
+  $('#q').oninput=list;$('#disc').oninput=draw;
+  $('#q').onkeydown=e=>{if(e.key!=='Enter')return;const q=e.target.value.trim(),p=P.find(x=>x.barcode&&x.barcode===q);if(p){add(p.id);e.target.value='';list()}};
+  $('#sell').onclick=sell;list();draw();
+}
+function list(){
+  const q=($('#q').value||'').trim().toLowerCase();
+  $('#list').innerHTML=P.filter(p=>!q||(p.title||'').toLowerCase().includes(q)||p.barcode===q).map(p=>{const n=p.qty??0;
+    return `<button class="it" data-id="${esc(p.id)}"><b>${esc(p.title)}</b><span>${ep(p)} ج${off(p)?' (-'+off(p)+'%)':''}</span><small class="${n<=0?'low':''}">المتاح: ${n}</small></button>`}).join('')||'<p>مفيش نتايج</p>';
+  document.querySelectorAll('.it').forEach(b=>b.onclick=()=>add(b.dataset.id));
+}
+const add=id=>{cart[id]=(cart[id]||0)+1;draw()};
+function draw(){
+  const ids=Object.keys(cart).filter(i=>P.some(p=>p.id===i));let sub=0;
+  $('#cart').innerHTML=ids.map(i=>{const p=P.find(x=>x.id===i);sub+=ep(p)*cart[i];
+    return `<div class="row"><span>${esc(p.title)}<br><small>${ep(p)} ج</small></span><input type="number" min="0" value="${cart[i]}" data-id="${esc(i)}"><button class="r" data-x="${esc(i)}">✕</button></div>`}).join('')||'<p>السلة فاضية</p>';
+  $('#cart').querySelectorAll('input').forEach(x=>x.onchange=()=>{+x.value>0?cart[x.dataset.id]=+x.value:delete cart[x.dataset.id];draw()});
+  $('#cart').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{delete cart[b.dataset.x];draw()});
+  $('#tot').textContent='الإجمالي: '+Math.max(0,sub-num($('#disc').value)).toFixed(2)+' ج';
+}
+async function sell(){
+  const ids=Object.keys(cart);if(!ids.length)return;
+  const method=$('#pm').value,cust=$('#cu').value.trim(),disc0=num($('#disc').value);
+  if(method==='credit'&&!cust)return alert('اكتب اسم العميل للبيع الآجل');
+  $('#sell').disabled=true;
+  try{
+    const rec=await F.runTransaction(db,async tx=>{
+      const snaps=await Promise.all(ids.map(i=>tx.get(F.doc(db,'products',i)))),items=[];
+      snaps.forEach((s,k)=>{const d=s.data(),q=cart[ids[k]],have=d.qty??0;
+        if(have<q)throw new Error('الكمية غير كافية: '+d.title+' (المتاح '+have+')');
+        items.push({id:ids[k],title:d.title,price:ep(d),cost:num(d.cost),qty:q})});
+      snaps.forEach((s,k)=>{const left=(s.data().qty??0)-cart[ids[k]];tx.update(s.ref,{qty:left,stock:left>0?'in':'out'})});
+      const sub=items.reduce((a,x)=>a+x.price*x.qty,0),disc=Math.min(disc0,sub);
+      const r={items,sub,disc,total:sub-disc,method,customer:cust,by:user.email.replace('@agri.local',''),at:F.serverTimestamp()};
+      tx.set(F.doc(F.collection(db,'sales')),r);return r;
+    });
+    $('#rc').innerHTML=`<h3 style="text-align:center">الشركة العربية للتوريدات الزراعية</h3><p>${new Date().toLocaleString('ar-EG')}${rec.customer?'<br>العميل: '+esc(rec.customer):''}</p>`+
+      rec.items.map(x=>`<div class="row"><span>${esc(x.title)} × ${x.qty}</span><span>${(x.price*x.qty).toFixed(2)}</span></div>`).join('')+
+      `<div class="row"><span>خصم</span><span>${rec.disc.toFixed(2)}</span></div><div class="tot">الإجمالي: ${rec.total.toFixed(2)} ج (${method==='cash'?'كاش':'آجل'})</div>`;
+    cart={};pos();window.print();
+  }catch(e){alert(e.message||'حصلت مشكلة، حاول تاني');$('#sell').disabled=false}
+}
+function inv(){
+  app.innerHTML='<div class="box" id="inv"><label><input type="checkbox" id="lowf"> المنتجات الناقصة فقط (٥ أو أقل)</label><table><tr><th>المنتج</th><th>السعر</th><th>التكلفة</th><th>الكمية</th><th>الباركود</th><th></th></tr><tbody id="tb"></tbody></table></div>';
+  const draw=()=>{$('#tb').innerHTML=P.filter(p=>!$('#lowf').checked||(p.qty??0)<=5).map(p=>`<tr data-id="${esc(p.id)}"><td>${esc(p.title)}</td><td>${num(p.price)}</td><td><input class="c" type="number" min="0" value="${num(p.cost)}"></td><td><input class="n ${(p.qty??0)<=5?'low':''}" type="number" min="0" value="${p.qty??0}"></td><td><input class="b" value="${esc(p.barcode||'')}"></td><td><button>حفظ</button></td></tr>`).join('');
+    $('#tb').querySelectorAll('button').forEach(b=>b.onclick=async()=>{const tr=b.closest('tr'),q=num(tr.querySelector('.n').value);
+      b.disabled=true;try{await F.updateDoc(F.doc(db,'products',tr.dataset.id),{cost:num(tr.querySelector('.c').value),qty:q,barcode:tr.querySelector('.b').value.trim(),stock:q>0?'in':'out'});b.textContent='✓'}catch(e){alert('فشل الحفظ')}b.disabled=false})};
+  $('#lowf').onchange=draw;draw();
+}
+</script></body></html>
