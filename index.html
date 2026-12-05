@@ -520,7 +520,7 @@ footer .slogan{text-align:center;width:100%;max-width:none;margin-inline:auto!im
 const $=s=>document.querySelector(s);
 const D=JSON.parse($('#site-data').textContent);
 const IO=('IntersectionObserver' in window)?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');IO.unobserve(e.target)}}),{threshold:.15,rootMargin:'0px 0px -6% 0px'}):null;
-const ok=u=>/^(https:\/\/|data:image\/|\/_blob\/|img\/)/.test(u||'');
+const ok=u=>/^(https:\/\/|data:image\/|\/_blob\/|img\/|[0-9a-f]{12}\.webp$)/.test(u||"");
 const tel=n=>'+20'+String(n).replace(/\D/g,'').replace(/^0/,'');
 const CATS={pesticides:'المبيدات والأسمدة',networks:'الشبكات',equipment:'المعدات',seedlings:'الشتلات'};let curCat='',curSub='';
 const SB=id=>(D.subs||[]).find(x=>x.id===id);

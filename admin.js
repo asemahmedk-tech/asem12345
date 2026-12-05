@@ -48,7 +48,7 @@ function open(tab) {
     const items = snap.docs.map(d => {
       const x = d.data(), ref = F.doc(db, tab, d.id);
       const del = btn('حذف', () => confirm('متأكد من الحذف؟') && F.deleteDoc(ref));
-      if (tab === 'products') return el('div', {class: 'card'}, [...(x.img ? [el('img', {src: x.img, alt: ''})] : []),
+      if (tab === 'products') return el('div', {class: 'card'}, [...(x.img ? [el('img', {src: String(x.img).replace(/^img\//, ''), alt: ''})] : []),
         el('div', {text: x.title + ' — ' + (x.price || 'بدون سعر') + (x.stock === 'out' ? ' (خلصان)' : '')}),
         btn('تعديل', () => { stop(); productForm(d.id, x, snap.docs, () => open('products')); }), del]);
       if (tab === 'orders') {

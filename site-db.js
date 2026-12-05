@@ -12,7 +12,7 @@ if (ready && S) {
   // المنتجات من قاعدة البيانات (لو فاضية بتفضل المنتجات الأصلية)
   F.onSnapshot(F.query(F.collection(db, 'products'), F.orderBy('order')), snap => {
     if (snap.empty) return;
-    S.D.products.splice(0, S.D.products.length, ...snap.docs.map(d => d.data()));
+    S.D.products.splice(0, S.D.products.length, ...snap.docs.map(d => { const p = d.data(); if (typeof p.img === 'string') p.img = p.img.replace(/^img\//, ''); return p; }));
     S.D.products.forEach(p => { p._off = offOf(p); });
     S.render(); S.route();
   }, e => console.warn(e));
