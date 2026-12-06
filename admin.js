@@ -20,7 +20,7 @@ function productForm(id, p, all, back) {
   file.accept = 'image/*';
   const cat = select(Object.entries(CATS), p.cat);
   const sub = select([['', 'بدون'], ...seed.subs.map(s => [s.id, s.title])], p.sub || '');
-  const stock = select([['in', 'متوفر'], ['out', 'خلصان']], p.stock === 'out' ? 'out' : 'in');
+  const stock = select([['in', 'متوفر'], ['out', 'غير متوفر']], p.stock === 'out' ? 'out' : 'in');
   m.replaceChildren(el('h2', {text: id ? 'تعديل منتج' : 'منتج جديد'}), field('الاسم', title), field('الوصف', desc), field('السعر بالجنيه', price),
     field('القسم', cat), field('القسم الفرعي', sub), field('الحالة', stock), field('الصورة', file),
     btn('حفظ', async () => {
@@ -86,7 +86,7 @@ function open(tab) {
       const x = d.data(), ref = F.doc(db, tab, d.id);
       const del = btn('حذف', () => confirm('متأكد من الحذف؟') && F.deleteDoc(ref));
       if (tab === 'products') return el('div', {class: 'card'}, [...(x.img ? [el('img', {src: String(x.img).replace(/^img\//, ''), alt: ''})] : []),
-        el('div', {text: x.title + ' — ' + (x.price || 'بدون سعر') + (x.stock === 'out' ? ' (خلصان)' : '')}),
+        el('div', {text: x.title + ' — ' + (x.price || 'بدون سعر') + (x.stock === 'out' ? ' (غير متوفر)' : '')}),
         btn('تعديل', () => { stop(); productForm(d.id, x, snap.docs, () => open('products')); }), del]);
       if (tab === 'orders') {
         const st = select([['new', 'جديد'], ['confirmed', 'مؤكد'], ['processing', 'جاري التجهيز'], ['done', 'تم التسليم'], ['cancelled', 'ملغي']], x.status);

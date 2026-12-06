@@ -160,7 +160,7 @@ async function rep(){
   try{[S,Pm,D,Rt]=await Promise.all([F.getDocs(F.query(F.collection(db,'sales'),F.where('at','>=',y0))),F.getDocs(F.query(F.collection(db,'payments'),F.where('at','>=',y0))),loadDebts(),F.getDocs(F.query(F.collection(db,'returns'),F.where('at','>=',y0)))])}
   catch(e){return msg('مقدرناش نحمل التقارير: '+esc(rulesHint(e)))}
   if(tab!==4)return;
-  const R=[['اليوم',d0],['الشهر ده',m0],['السنة دي',y0]].map(([n,from])=>{
+  const R=[['اليوم',d0],['الشهر',m0],['السنة',y0]].map(([n,from])=>{
     const r={n,inv:0,total:0,cash:0,credit:0,atSale:0,due:0,pays:0,cogs:0,nocost:0,ret:0,retCash:0,retCogs:0};
     S.docs.forEach(d=>{const x=d.data();if(tsd(x.at)<from)return;const t=x.total||0,cr=x.method==='credit',pd=cr?Math.min(x.paid||0,t):t;
       r.inv++;r.total+=t;if(cr)r.credit+=t;else r.cash+=t;r.atSale+=pd;r.due+=t-pd;
@@ -168,7 +168,7 @@ async function rep(){
     Pm.docs.forEach(d=>{const x=d.data();if(tsd(x.at)>=from)r.pays+=x.amount||0});
     Rt.docs.forEach(d=>{const x=d.data();if(tsd(x.at)<from)return;r.ret+=x.total||0;if(x.refund==='cash')r.retCash+=x.total||0;(x.items||[]).forEach(i=>{r.retCogs+=(+i.cost||0)*(i.qty||0)})});
     r.net=r.total-r.ret;r.cashIn=r.atSale+r.pays-r.retCash;r.profit=r.net-(r.cogs-r.retCogs);return r});
-  const L=[['عدد الفواتير','inv',1],['إجمالي المبيعات (بعنا بكام)','total'],['  منها كاش','cash'],['  منها آجل','credit'],['المرتجعات','ret'],['صافي المبيعات بعد المرتجع','net'],['اتحصّل وقت البيع','atSale'],['سداد آجل من العملاء','pays'],['إجمالي النقدية اللي دخلت (بعد رد المرتجع كاش)','cashIn'],['آجل ماتدفعش وقت البيع','due'],['تكلفة البضاعة','cogs'],['الربح الإجمالي','profit']];
+  const L=[['عدد الفواتير','inv',1],['إجمالي المبيعات','total'],['  منها كاش','cash'],['  منها آجل','credit'],['المرتجعات','ret'],['صافي المبيعات بعد المرتجع','net'],['اتحصّل وقت البيع','atSale'],['سداد آجل من العملاء','pays'],['إجمالي النقدية اللي دخلت (بعد رد المرتجع كاش)','cashIn'],['آجل ماتدفعش وقت البيع','due'],['تكلفة البضاعة','cogs'],['الربح الإجمالي','profit']];
   const owed=D.reduce((a,c)=>a+Math.max(0,c.left),0),nc=R[2].nocost;
   app.innerHTML='<div class="box"><table><tr><th></th>'+R.map(r=>'<th>'+r.n+'</th>').join('')+'</tr>'+L.map(([t,k,raw])=>'<tr><td>'+esc(t)+'</td>'+R.map(r=>'<td'+(k==='profit'?' style="font-weight:700"':'')+'>'+(raw?r[k]:money(r[k]))+'</td>').join('')+'</tr>').join('')+'</table>'+
     '<div class="tot">إجمالي الآجل المتبقي عند كل العملاء: '+money(owed)+'</div>'+(nc?'<p class="low">تنبيه: '+nc+' صنف اتباع من غير تكلفة مسجلة، فالربح مش دقيق. سجّل التكلفة في تاب المخزن.</p>':'')+'</div>';
