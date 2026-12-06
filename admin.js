@@ -37,6 +37,43 @@ function productForm(id, p, all, back) {
     }), btn('إلغاء', back));
 }
 
+// تغيير حالة الطلب + ربطه بالمخزن: التأكيد بينقّص الكمية، والإلغاء بيرجّعها (مرة واحدة بس)
+const HOLD = ['confirmed', 'processing', 'done'];
+async function setStatus(ref, status) {
+  const want = HOLD.includes(status), o = (await F.getDoc(ref)).data(), ids = {};
+  if (want && !o.stockDeducted) {
+    const ps = await F.getDocs(F.collection(db, 'products'));
+    ps.docs.forEach(d => { ids[d.data().title] = d.id; });
+    const items = o.items || [], lost = items.filter(i => !ids[i.title]).map(i => i.title);
+    const short = items.filter(i => { const d = ps.docs.find(x => x.id === ids[i.title]); return d && (d.data().qty ?? 0) < i.qty; }).map(i => i.title);
+    if (short.length && !confirm('الكمية في المخزن مش كفاية لـ: ' + short.join('، ') + '\nتكمل وتخصم المتاح بس؟')) return false;
+    if (lost.length) alert('المنتجات دي مش لاقيها في المخزن فماتخصمتش: ' + lost.join('، '));
+  }
+  await F.runTransaction(db, async tx => {
+    const od = (await tx.get(ref)).data();
+    if (want && !od.stockDeducted) {
+      const items = (od.items || []).filter(i => ids[i.title]);
+      const snaps = await Promise.all(items.map(i => tx.get(F.doc(db, 'products', ids[i.title]))));
+      const done = [];
+      snaps.forEach((s, k) => {
+        const have = s.data().qty ?? 0, take = Math.min(have, items[k].qty), left = have - take;
+        tx.update(s.ref, {qty: left, stock: left > 0 ? 'in' : 'out'});
+        done.push({id: ids[items[k].title], qty: take});
+      });
+      tx.update(ref, {status, stockDeducted: true, deducted: done});
+    } else if (!want && od.stockDeducted) {
+      const back = od.deducted || [];
+      const snaps = await Promise.all(back.map(x => tx.get(F.doc(db, 'products', x.id))));
+      snaps.forEach((s, k) => {
+        if (!s.exists()) return;
+        const n = (s.data().qty ?? 0) + back[k].qty;
+        tx.update(s.ref, {qty: n, stock: n > 0 ? 'in' : 'out'});
+      });
+      tx.update(ref, {status, stockDeducted: false, deducted: []});
+    } else tx.update(ref, {status});
+  });
+}
+
 function open(tab) {
   stop();
   const nav = el('nav', {}, [['products', 'المنتجات'], ['orders', 'الطلبات'], ['messages', 'الشكاوى'], ['ratings', 'التقييمات'], ['offers', 'العروض']].map(([k, t]) => btn(t, () => open(k))).concat(btn('خروج', () => A.signOut(auth))));
@@ -53,10 +90,10 @@ function open(tab) {
         btn('تعديل', () => { stop(); productForm(d.id, x, snap.docs, () => open('products')); }), del]);
       if (tab === 'orders') {
         const st = select([['new', 'جديد'], ['confirmed', 'مؤكد'], ['processing', 'جاري التجهيز'], ['done', 'تم التسليم'], ['cancelled', 'ملغي']], x.status);
-        st.addEventListener('change', () => F.updateDoc(ref, {status: st.value}).catch(e => alert(e.code)));
+        st.addEventListener('change', () => setStatus(ref, st.value).catch(e => alert('ماتمش الحفظ: ' + (e.code || e.message))));
         const no = '#' + d.id.slice(0, 6).toUpperCase(), ph = String(x.phone || '').replace(/\D/g, ''), intl = ph.startsWith('20') && ph.length >= 12 ? ph : '20' + ph.replace(/^0+/, '');
         const wa = btn('واتساب للعميل', () => window.open('https://wa.me/' + intl + '?text=' + encodeURIComponent(`أهلاً ${x.name}، تم تأكيد طلبك رقم ${no}:\n${x.items.map(i => i.title + ' × ' + i.qty).join('\n')}\nالإجمالي: ${x.total} جنيه\nشكرًا لثقتك في الشركة العربية للتوريدات الزراعية.`), '_blank', 'noopener'));
-        const ok = x.status === 'new' ? [btn('✓ تأكيد الطلب', () => F.updateDoc(ref, {status: 'confirmed'}).catch(e => alert(e.code)))] : [];
+        const ok = x.status === 'new' ? [btn('✓ تأكيد الطلب', () => setStatus(ref, 'confirmed').catch(e => alert('ماتمش الحفظ: ' + (e.code || e.message))))] : [];
         const mp = (String(x.address || '').match(/https:\/\/maps\.google\.com\/\?q=-?[\d.]+,-?[\d.]+/) || [])[0];
         return el('div', {class: 'card'}, [el('div', {text: `رقم الطلب: ${no}\n${when(x)}\n${x.name} — ${x.phone}\n${x.address}\n${x.items.map(i => i.title + ' × ' + i.qty + ' (' + i.price + ')').join('\n')}\nالإجمالي: ${x.total} — ${x.pay}`}), ...ok, wa, ...(mp ? [btn('افتح الموقع على الخريطة', () => window.open(mp, '_blank', 'noopener'))] : []), st, del]);
       }
